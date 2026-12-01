@@ -745,12 +745,14 @@ jobs:
         echo "Artifacts:"
         ls -lh artifacts/
 
+    # Kept 14 days: the release holds the same files; this copy is only a
+    # way back for a release deleted by mistake
     - name: Upload artifacts
       uses: actions/upload-artifact@v7
       with:
         name: Pi-Star_OS-${{ env.VERSION }}
         path: artifacts/
-        retention-days: 90
+        retention-days: 14
 
     # Published atomically: all assets go to a DRAFT release first. A draft
     # is not served at /releases/latest/download/, so pistar-upgrade --check
