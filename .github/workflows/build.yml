@@ -69,6 +69,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      # Deleting old workflow runs (prune-runs.sh)
+      actions: write
     outputs:
       build_date: ${{ steps.set-date.outputs.date }}
       version: ${{ steps.set-date.outputs.version }}
@@ -830,3 +832,14 @@ jobs:
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: bash .github/scripts/prune-releases.sh "${{ github.repository }}" 10 "${VERSION}"
+
+    # Delete old workflow runs (their artifacts and logs go with them),
+    # keeping the build run behind every release left (its artifact is the
+    # way back for a release deleted by mistake), any run not finished, and
+    # the newest 5 of each workflow. Lists printed first, nothing deleted on
+    # any surprise; see .github/scripts/prune-runs.sh.
+    - name: Prune old workflow runs
+      if: github.ref == 'refs/heads/main'
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: bash .github/scripts/prune-runs.sh "${{ github.repository }}" "${{ github.run_id }}" 5
