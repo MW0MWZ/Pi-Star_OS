@@ -60,20 +60,23 @@ if [ -f "$CONFIG_FILE" ]; then
 elif [ -f "$SAVED_CONF" ]; then
     log "Applying saved configuration from $SAVED_CONF..."
 else
-    # Nothing to apply. Still record the current password hash so that a
-    # password changed later (Pi-Star MCP updates this file) survives A/B
-    # upgrades, which bring a fresh /etc/shadow.
-    HASH=$(sed -n 's/^pi-star:\([^:]*\):.*/\1/p' /etc/shadow)
-    if [ -n "$HASH" ]; then
-        mkdir -p /data/etc
-        cat > "$SAVED_CONF" <<EOF
-# Pi-Star OS saved user configuration
-# Generated: $(date '+%Y-%m-%d %H:%M:%S')
-user_password_hash=$HASH
-EOF
-        chmod 0600 "$SAVED_CONF"
-        log "Created $SAVED_CONF with the current password hash"
+    # Nothing to apply: a new card. Still record the current password
+    # hash so that a password changed later (Pi-Star MCP updates this
+    # file) survives A/B upgrades, which bring a fresh /etc/shadow; and
+    # SSH, off on a new card, as a choice from now on.
+    if [ -e /etc/runlevels/default/dropbear ]; then
+        rc-update del dropbear default >/dev/null 2>&1
     fi
+    HASH=$(sed -n 's/^pi-star:\([^:]*\):.*/\1/p' /etc/shadow)
+    mkdir -p /data/etc
+    {
+        echo "# Pi-Star OS saved user configuration"
+        echo "# Generated: $(date '+%Y-%m-%d %H:%M:%S')"
+        if [ -n "$HASH" ]; then echo "user_password_hash=$HASH"; fi
+        echo "enable_ssh=false"
+    } > "$SAVED_CONF"
+    chmod 0600 "$SAVED_CONF"
+    log "Created $SAVED_CONF: the current password hash, SSH off"
     touch "$PW_MARKER"
     exit 0
 fi
@@ -93,9 +96,10 @@ SAVE_TIMEZONE=""
 SAVE_LOCALE=""
 SAVE_SSH=""
 SAVE_SSH_PASSWORD=""
-# pistar-config.txt set enable_ssh / asked for something SSH is needed for
-TXT_SET_SSH=false
-TXT_NEEDS_SSH=false
+# The saved settings were there before this boot (a hotspot set up
+# already, not a new card)
+SAVED_PRESENT=false
+[ -f "$SAVED_CONF" ] && SAVED_PRESENT=true
 
 # apply_file FILE: applies one source; FROM_CONFIG_TXT says which it is
 apply_file() {
@@ -175,14 +179,13 @@ while IFS='=' read -r key value; do
             ;;
 
         enable_ssh)
-            # SSH on (dropbear started at boot) or off
-            if [ "$value" = "false" ]; then SAVE_SSH=false; else SAVE_SSH=true; fi
-            if $FROM_CONFIG_TXT; then TXT_SET_SSH=true; fi
+            # SSH on (dropbear started at boot) only with "true"
+            if [ "$value" = "true" ]; then SAVE_SSH=true; else SAVE_SSH=false; fi
             ;;
 
         enable_ssh_password)
+            # How SSH logs in once on: it never turns SSH on
             SAVE_SSH_PASSWORD="$value"
-            if [ "$value" = "true" ] && $FROM_CONFIG_TXT; then TXT_NEEDS_SSH=true; fi
             if [ "$value" = "true" ]; then
                 log "Enabling SSH password authentication"
                 sed -i 's/DROPBEAR_OPTS=.*/DROPBEAR_OPTS=""/' /etc/conf.d/dropbear
@@ -193,9 +196,9 @@ while IFS='=' read -r key value; do
             ;;
 
         ssh_key)
-            # Only process from pistar-config.txt — keys persist via bind mount
+            # Only process from pistar-config.txt — keys persist via bind
+            # mount. Used once SSH is on: it does not turn SSH on.
             if $FROM_CONFIG_TXT; then
-                TXT_NEEDS_SSH=true
                 mkdir -p /home/pi-star/.ssh
                 # A key already there (the same key, whatever its comment)
                 # is not added again
@@ -263,13 +266,22 @@ if $TXT_PRESENT; then
     apply_file "$CONFIG_FILE"
 fi
 
-# SSH on or off: on unless set off (a newly installed slot starts with it
-# on). pistar-config.txt turns it on only when it sets enable_ssh=true, or
-# (not setting enable_ssh) asks for something SSH is needed for: a key, or
-# password logins. Being on the card alone changes nothing.
-if $TXT_NEEDS_SSH && ! $TXT_SET_SSH && [ "$SAVE_SSH" = "false" ]; then
-    SAVE_SSH=true
-    log "pistar-config.txt sets up SSH access: turning SSH on"
+# SSH on or off: on only with enable_ssh=true (saved, or in
+# pistar-config.txt). With no choice saved, a hotspot set up before SSH
+# was off by default (images before 2026-12-07, where it was on from the
+# start) keeps it on; a new card has it off. Either way it is saved as a
+# choice from now on.
+if [ -z "$SAVE_SSH" ]; then
+    if $SAVED_PRESENT; then
+        SAVE_SSH=true
+        log "SSH: set up before SSH was off by default, so kept on"
+    else
+        SAVE_SSH=false
+    fi
+    if ! $TXT_PRESENT; then
+        printf 'enable_ssh=%s\n' "$SAVE_SSH" >> "$SAVED_CONF"
+        log "Saved enable_ssh=$SAVE_SSH to $SAVED_CONF"
+    fi
 fi
 if [ "$SAVE_SSH" = "false" ]; then
     if [ -e /etc/runlevels/default/dropbear ]; then
@@ -324,7 +336,7 @@ if $TXT_PRESENT; then
         echo "# Generated: $(date '+%Y-%m-%d %H:%M:%S')"
         echo "# Pi-Star MCP keeps this file in step; a pistar-config.txt is merged into it."
         echo "user_password_hash=$HASH"
-        if [ -n "$SAVE_SSH" ]; then echo "enable_ssh=$SAVE_SSH"; fi
+        echo "enable_ssh=$SAVE_SSH"
         if [ -n "$SAVE_SSH_PASSWORD" ]; then echo "enable_ssh_password=$SAVE_SSH_PASSWORD"; fi
         echo "hostname=${SAVE_HOSTNAME}"
         echo "timezone=${SAVE_TIMEZONE}"

@@ -17,7 +17,7 @@
 | **Zero-Touch Configuration** | Drop `pistar-config.txt` on the boot partition to configure WiFi, SSH, hostname — works for first boot AND recovery |
 | **Minimal Footprint** | Alpine Linux userland with musl libc — fits on a 4GB SD card with room to spare |
 | **Persistent /data** | User data, SSH keys, and WiFi config survive upgrades via bind mounts from a dedicated partition |
-| **Secure by Default** | SSH key-only auth, locked root account, minimal attack surface |
+| **Secure by Default** | SSH off until turned on (then key-only unless passwords are allowed), locked root account, minimal attack surface |
 | **SD Card Friendly** | Logs on tmpfs to reduce write wear |
 | **Full Pi Compatibility** | Official Raspberry Pi OS kernel and firmware for perfect hardware support |
 
@@ -70,12 +70,16 @@ See [Boot Configuration](#boot-configuration) for all available options.
 
 ### 4. First Boot
 
-Insert the SD card and power on your Raspberry Pi. Connect via SSH or console:
+Insert the SD card and power on your Raspberry Pi, and open the dashboard
+(`http://pi-star.local`), or log in on the console:
 
 - **Username:** `pi-star`
 - **Password:** `raspberry` (or your configured password)
 
-> **Security Note:** Change the password immediately after first login using `passwd`
+SSH is off on a new card: turn it on in the dashboard's Security settings,
+or with `enable_ssh=true` in `pistar-config.txt` (see below).
+
+> **Security Note:** Change the password at the dashboard's first setup (or with `passwd`)
 
 ## Boot Configuration
 
@@ -116,25 +120,34 @@ wifi_country=GB
 #### User Security
 
 ```ini
-# Set password for pi-star user
+# Set password for pi-star user (default: raspberry)
 user_password=MySecurePassword
 
-# Enable SSH password authentication (default is key-only)
-enable_ssh_password=true
+# Turn SSH on (default: off)
+enable_ssh=true
 
-# Add SSH public key for secure access (recommended)
+# Allow SSH password logins too (default: keys only)
+#enable_ssh_password=true
+
+# Add an SSH public key (used once SSH is on)
 ssh_key=ssh-rsa AAAAB3NzaC1yc2EAAAA... user@example.com
-
-# Turn SSH on or off (default: on)
-#enable_ssh=true
 ```
 
-SSH is on unless `enable_ssh=false` is set (here, or with Pi-Star MCP's
-Security settings). A `pistar-config.txt` changes it only when it sets
-`enable_ssh`, or when it asks for SSH access without setting it
-(`ssh_key=`, or `enable_ssh_password=true`): that turns SSH on. Dropping
-the file on the card for other reasons (WiFi, hostname) leaves SSH as it
-was. A key already in `authorized_keys` is not added again.
+SSH runs only when `enable_ssh=true` is set, here or with Pi-Star MCP's
+Security settings; anything else (`enable_ssh=false`, or not set at all)
+leaves it off. Nothing else turns it on: `ssh_key=` only adds the key, for
+when SSH is on, and `enable_ssh_password=true` only chooses how SSH logs
+in once on (keys only otherwise). Dropping the file on the card for other
+reasons (WiFi, hostname) leaves SSH as it was. A key already in
+`authorized_keys` is not added again.
+
+A new card starts with SSH off. A hotspot set up under an earlier release
+(before 2026-12-07, when SSH was on from the start) that never chose
+otherwise keeps SSH on when it is upgraded: with no `enable_ssh` saved, a
+hotspot that has saved settings (`/data/etc/pistar-user.conf`, written at
+every first boot since the 2026-10-02 images) is taken as set up already
+and keeps it on, and a card with none as new. Either way `enable_ssh` is
+saved from then on.
 
 Settings the file leaves out keep their saved values: the file is merged
 into `/data/etc/pistar-user.conf`, which is applied at every boot (and
@@ -165,6 +178,7 @@ wifi_country=GB
 
 # Security
 user_password=MySecurePassword123!
+enable_ssh=true
 enable_ssh_password=false
 ssh_key=ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDEx... user@example.com
 
@@ -297,7 +311,7 @@ boot runlevel:
 
 default runlevel:
   pistar-health-check   checks MCP and network, clears PENDING
-  dropbear              SSH server
+  dropbear              SSH server (only when enable_ssh=true)
   crond                 runs scheduled updates set up by Pi-Star MCP
   ntpd                  keeps the clock set by NTP (pool.ntp.org, time.cloudflare.com)
 ```
@@ -386,7 +400,7 @@ rc-update del myservice default
 |-------|----------|
 | **No network** | Check cable/WiFi config, verify with `ip addr show` |
 | **WiFi not connecting** | Check country code and password, inspect with `wpa_cli status` |
-| **SSH refused** | Verify dropbear is running: `rc-service dropbear status` |
+| **SSH refused** | SSH is off unless turned on (dashboard Security settings, or `enable_ssh=true`); then check `rc-service dropbear status` |
 | **Config not applied** | File must be named exactly `pistar-config.txt` on the boot partition |
 | **Boot loop** | Watchdog will auto-rollback after 3 failed boots |
 | **Hangs, or Pi-Star MCP stops answering** | RasPINE's watchdog (`raspine-watchdog` package, installed in every image): the Pi's hardware watchdog resets a system frozen for 2 minutes, or a shutdown or reboot that has not finished in 2 minutes; Pi-Star MCP is restarted when its heartbeat stops, the hotspot rebooted after 3 restarts that do not help (at most 3 such reboots in 6 hours, none after two that never got healthy). Events: `/var/lib/raspine-watchdog/events` |

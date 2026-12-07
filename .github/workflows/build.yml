@@ -314,7 +314,8 @@ jobs:
         rc-update add swclock boot
         rc-update add syslog boot
         rc-update add networking boot
-        rc-update add dropbear default
+        # dropbear (SSH) is not started at boot: SSH is off until
+        # enable_ssh=true (pistar-config.txt, or Pi-Star MCP's Security page)
         rc-update add wpa_supplicant boot
         rc-update add dhcpcd boot
         # crond runs the scheduled updates Pi-Star MCP writes to /etc/crontabs
@@ -590,17 +591,20 @@ jobs:
         wifi_country=GB
 
         # === USER SECURITY ===
-        # Set password for pi-star user (required for SSH password auth)
-        user_password=raspberry
+        # Set password for pi-star user (default: raspberry); also the
+        # dashboard's login, and SSH's when passwords are allowed
+        #user_password=raspberry
 
-        # Enable SSH password authentication (default: key-only)
-        enable_ssh_password=true
-
-        # Add SSH public key for secure access (recommended)
-        #ssh_key=ssh-rsa AAAAB3NzaC1yc2EAAAA... your-email@example.com
-
-        # Turn SSH on or off (default: on; also set on the dashboard)
+        # Turn SSH on (default: off; also set on the dashboard). Nothing
+        # else here turns it on. On, only keys can log in unless
+        # enable_ssh_password=true is set too.
         #enable_ssh=true
+
+        # Allow SSH password logins too (default: keys only)
+        #enable_ssh_password=true
+
+        # Add an SSH public key (used once SSH is on)
+        #ssh_key=ssh-rsa AAAAB3NzaC1yc2EAAAA... your-email@example.com
 
         # === RESTORE A BACKUP ===
         # Copy a Pi-Star backup (pistar-backup-....tar.gz or .tar.gz.enc,
@@ -621,7 +625,8 @@ jobs:
         # === SECURITY NOTES ===
         # - Root account is disabled by default (secure)
         # - pi-star user has passwordless sudo access
-        # - SSH password authentication is disabled unless explicitly enabled
+        # - SSH is off unless enable_ssh=true; on, keys only unless
+        #   enable_ssh_password=true
         # - THIS FILE WILL BE DELETED after processing for security
         # - WiFi networks are preferred by number (wifi_ssid_10 highest, wifi_ssid lowest)
         EOF
@@ -797,7 +802,7 @@ jobs:
           ## Default Credentials
           - Username: `pi-star`
           - Password: `raspberry`
-          - SSH: Enabled (key-only by default)
+          - SSH: Off on a new card (key-only when turned on); a hotspot upgraded from an earlier release keeps SSH as it was
 
           ## Upgrade from existing Pi-Star OS
           ```
