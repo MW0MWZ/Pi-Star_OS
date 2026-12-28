@@ -296,6 +296,20 @@ jobs:
         # on, with wired and WiFi both up)
         apk add --no-cache raspine-watchdog raspine-netroute
 
+        # Pin wiringPi before anything that depends on it.
+        #
+        # mmdvmhost depends on so:libwiringPi.so.3.20 and so:libwiringPiDev.so.3.20,
+        # not on a package name. Exactly one package in the repository provides those
+        # sonames today, so which one gets installed is decided for us - there is
+        # nothing to choose between. Ports to other boards need packages providing
+        # the same two sonames, which puts a choice into a build that has never had
+        # one, and apk has no architecture or board tiebreak to settle it with.
+        #
+        # Installing it by name here means the dependency is already satisfied by
+        # the time pi-star is resolved, so these images keep getting the Raspberry Pi
+        # library no matter what else is published alongside it.
+        apk add --no-cache wiringpi
+
         # Install MMDVM packages (all services start disabled)
         apk add --no-cache pi-star
 
