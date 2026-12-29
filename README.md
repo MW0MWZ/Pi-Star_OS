@@ -265,34 +265,6 @@ Images from before this layout are migrated automatically on first boot by `pist
 
 **If a slot won't boot:** put the SD card in a PC, open `config.txt` on the boot partition, and change `os_prefix=slotA/` to `os_prefix=slotB/` (or the other way round). The block at the end of `config.txt` explains this too.
 
-### What Persists Across Upgrades
-
-The `/data` partition provides persistence. `/data/home` is bind-mounted via fstab. All `/data/etc/*/` and `/data/var/lib/*/` directories are automatically bind-mounted over their `/etc/` and `/var/lib/` counterparts by the `pistar-bindmounts` init script at boot — empty directories are seeded from rootfs defaults on first use. `/data/etc/dhcpcd`, `/data/var/lib/pistar-mcp` and `/data/var/lib/raspine-watchdog` (the watchdog's boot record and events) are created at boot if missing, so older installs gain them too.
-
-| Path | Bind Mount Source | Contents |
-|------|-------------------|----------|
-| `/home` | `/data/home` | User home directories |
-| `/etc/dropbear` | `/data/etc/dropbear` | SSH host keys |
-| `/etc/wpa_supplicant` | `/data/etc/wpa_supplicant` | WiFi configuration |
-| `/etc/dhcpcd` | `/data/etc/dhcpcd` | `dhcpcd.conf` (static addressing); `/etc/dhcpcd.conf` is a symlink to it |
-| `/etc/mmdvmhost` | `/data/etc/mmdvmhost` | MMDVM-Host, MMDVM-Display and MMDVM-Info configuration |
-| `/etc/dmrclients` | `/data/etc/dmrclients` | DMR gateway/client configs |
-| `/etc/dstarclients` | `/data/etc/dstarclients` | D-Star gateway/client configs |
-| `/etc/ysfclients` | `/data/etc/ysfclients` | YSF gateway/client configs |
-| `/etc/nxdnclients` | `/data/etc/nxdnclients` | NXDN gateway/client configs |
-| `/etc/p25clients` | `/data/etc/p25clients` | P25 gateway/client configs |
-| `/etc/fmclients` | `/data/etc/fmclients` | FM gateway/client configs |
-| `/etc/aprsclients` | `/data/etc/aprsclients` | APRS gateway configs |
-| `/etc/pocsagclients` | `/data/etc/pocsagclients` | POCSAG gateway configs |
-| `/etc/dstarrepeater` | `/data/etc/dstarrepeater` | D-Star repeater configs |
-| `/var/lib/pistar-mcp` | `/data/var/lib/pistar-mcp` | Pi-Star MCP state (host file updates, backups) |
-
-The `pi-star` password hash is kept in `/data/etc/pistar-user.conf`, created at boot if missing. Each newly installed slot restores it on its first boot; on later boots the saved copy is updated from `/etc/shadow`, so changes made with `passwd` or from the dashboard survive upgrades.
-
-Adding persistence for a new package is as simple as creating its `/data/etc/<name>/` directory.
-
-Only user state lives in these directories: packages install their configuration templates to `/usr/share/<name>/`, which belongs to the slot and is replaced by every upgrade. At boot, `pistar-bindmounts` removes templates that older packages left in `/data/etc/<name>/` once the active slot provides a replacement in `/usr/share/<name>/`, so stale templates never outlive the packages that shipped them.
-
 ## Boot Order
 
 ```
@@ -360,38 +332,6 @@ sudo nano /etc/wpa_supplicant/wpa_supplicant.conf
 
 # Restart wpa_supplicant
 sudo rc-service wpa_supplicant restart
-```
-
-## Package Management
-
-Pi-Star OS uses Alpine's `apk` package manager:
-
-```bash
-# Update package index
-apk update
-
-# Install packages
-apk add nano htop git
-
-# Search for packages
-apk search nginx
-
-# Remove packages
-apk del package-name
-```
-
-## Service Management (OpenRC)
-
-```bash
-# List all services
-rc-status
-
-# Start/stop/restart services
-rc-service dropbear restart
-
-# Enable/disable at boot
-rc-update add myservice default
-rc-update del myservice default
 ```
 
 ## Troubleshooting
