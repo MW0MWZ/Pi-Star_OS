@@ -9,6 +9,11 @@ Pi 400 and 500, and the Compute Modules. Boards that are not a Raspberry Pi
 have their own images: see
 [Pi-Star OS for U-Boot boards](https://github.com/MW0MWZ/Pi-Star_OS_UBoot).
 
+## 2026-12-30
+
+- **The newest 5 releases are kept** on the downloads page, down from 10;
+  older ones are removed as new ones are published.
+
 ## 2026-12-28
 
 - **Raspberry Pi images always get the Raspberry Pi GPIO library.** Other
